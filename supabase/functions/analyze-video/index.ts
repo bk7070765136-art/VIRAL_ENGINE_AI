@@ -8,7 +8,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-function reply(data: unknown, status = 200) {
+function response(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...cors, "Content-Type": "application/json" },
@@ -21,21 +21,21 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== "POST") {
-    return reply({ error: "Method not allowed" }, 405);
+    return response({ error: "Method not allowed" }, 405);
   }
 
   try {
-    const URL = Deno.env.get("SUPABASE_URL")!;
-    const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const GEMINI = Deno.env.get("GEMINI_API_KEY")!;
+    const URL = Deno.env.get("SUPABASE_URL");
+    const ANON = Deno.env.get("SUPABASE_ANON_KEY");
+    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const GEMINI = Deno.env.get("GEMINI_API_KEY");
 
     if (!URL || !ANON || !SERVICE || !GEMINI) {
-      throw new Error("Backend secrets are not configured");
+      throw new Error("Backend secrets are missing");
     }
 
     const auth = req.headers.get("Authorization");
-    if (!auth) return reply({ error: "Login required" }, 401);
+    if (!auth) return response({ error: "Login required" }, 401);
 
     const userClient = createClient(URL, ANON, {
       global: { headers: { Authorization: auth } },
@@ -45,29 +45,29 @@ Deno.serve(async (req) => {
       await userClient.auth.getUser();
 
     if (authError || !userData.user) {
-      return reply({ error: "Invalid session" }, 401);
+      return response({ error: "Invalid login session" }, 401);
     }
 
-    const user = userData.user;
     const admin = createClient(URL, SERVICE);
-
     const body = await req.json();
+
     if (!body.videoId) {
-      return reply({ error: "Video ID required" }, 400);
+      return response({ error: "Video ID is required" }, 400);
     }
 
     const { data: video, error: videoError } = await admin
       .from("video_projects")
       .select("*")
       .eq("id", body.videoId)
-      .eq("user_id", user.id)
+      .eq("user_id", userData.user.id)
       .single();
 
     if (videoError || !video) {
-      return reply({ error: "Video not found" }, 404);
+      return response({ error: "Video not found" }, 404);
     }
 
     const storagePath = video.storage_path || video.file_path;
+
     if (!storagePath) {
       throw new Error("Video storage path is missing");
     }
@@ -82,14 +82,14 @@ Deno.serve(async (req) => {
       .download(storagePath);
 
     if (downloadError || !file) {
-      throw new Error("Could not download video from storage");
+      throw new Error("Unable to access uploaded video");
     }
 
     const mimeType = video.mime_type || file.type || "video/mp4";
     const bytes = new Uint8Array(await file.arrayBuffer());
 
-    // Upload video to Gemini Files API
-    const uploadStart = await fetch(
+    // Upload video to Gemini
+    const startUpload = await fetch(
       `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${GEMINI}`,
       {
         method: "POST",
@@ -101,20 +101,22 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          file: { display_name: video.title || "Viral Engine Video" },
+          file: {
+            display_name: video.title || "Viral Engine Video",
+          },
         }),
       },
     );
 
-    if (!uploadStart.ok) {
-      throw new Error("Gemini upload initialization failed: " +
-        await uploadStart.text());
+    if (!startUpload.ok) {
+      throw new Error("Gemini upload could not start: " +
+        await startUpload.text());
     }
 
-    const uploadUrl = uploadStart.headers.get("x-goog-upload-url");
-    if (!uploadUrl) throw new Error("Gemini upload URL missing");
+    const uploadUrl = startUpload.headers.get("x-goog-upload-url");
+    if (!uploadUrl) throw new Error("Gemini upload URL not received");
 
-    const uploadResult = await fetch(uploadUrl, {
+    const uploadResponse = await fetch(uploadUrl, {
       method: "POST",
       headers: {
         "Content-Length": String(bytes.length),
@@ -124,24 +126,24 @@ Deno.serve(async (req) => {
       body: bytes,
     });
 
-    if (!uploadResult.ok) {
+    if (!uploadResponse.ok) {
       throw new Error("Gemini video upload failed: " +
-        await uploadResult.text());
+        await uploadResponse.text());
     }
 
-    const uploaded = await uploadResult.json();
+    const uploaded = await uploadResponse.json();
     let geminiFile = uploaded.file;
 
     if (!geminiFile?.uri) {
-      throw new Error("Gemini did not return a file URI");
+      throw new Error("Gemini file URI not received");
     }
 
-    // Wait until Gemini finishes processing the video
+    // Wait for Gemini video processing
     for (let i = 0; i < 60; i++) {
       if (geminiFile.state === "ACTIVE") break;
 
       if (geminiFile.state === "FAILED") {
-        throw new Error("Gemini video processing failed");
+        throw new Error("Gemini could not process this video");
       }
 
       await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -151,7 +153,7 @@ Deno.serve(async (req) => {
       );
 
       if (!statusResponse.ok) {
-        throw new Error("Could not check Gemini processing status");
+        throw new Error("Gemini processing status check failed");
       }
 
       geminiFile = await statusResponse.json();
@@ -162,50 +164,42 @@ Deno.serve(async (req) => {
     }
 
     const prompt = `
-You are VIRAL ENGINE AI, a professional video content analyst.
+You are VIRAL ENGINE AI, a professional social media SEO content writer.
 
-Analyze the complete uploaded video. Do not invent dialogue,
-events, facts, trends, or timestamps. If something is unclear,
-say so.
+Watch and understand the uploaded video.
 
-Return ONLY valid JSON with these fields:
+IMPORTANT:
+- Do not create or edit a video.
+- Do not write a script or transcript.
+- Do not invent events, dialogue, facts or trends.
+- Understand the actual video topic, language and emotion.
+- Generate separate content for YouTube, Facebook and Instagram.
+- Captions, hashtags and descriptions must match the video.
+- Use natural language and relevant SEO keywords.
+- Do not use irrelevant or misleading hashtags.
+- If the video is Hindi, write natural Hindi/Hinglish content.
+
+Return ONLY valid JSON in this exact structure:
 
 {
-  "summary": "Detailed video summary",
-  "category": "Content category",
-  "language": "Detected language",
-  "transcript": "Dialogue or speech transcript; mark unclear parts",
-  "hook": "Best opening hook",
-  "key_moments": [
-    {"time": "timestamp if available", "event": "What happens"}
-  ],
-  "audience": "Likely target audience",
-  "tone": "Emotional tone",
-  "suggestions": ["Practical improvement suggestions"],
+  "video_topic": "Short explanation of the video topic",
+  "language": "Detected video language",
   "youtube": {
-    "title": "SEO title",
-    "description": "YouTube description",
     "caption": "YouTube caption",
-    "hashtags": ["hashtags"],
-    "tags": ["search tags"],
-    "thumbnail_text": "Thumbnail text",
-    "pinned_comment": "Pinned comment"
+    "hashtags": ["#example", "#example2"],
+    "description": "YouTube description"
   },
   "facebook": {
-    "title": "Facebook title",
-    "description": "Facebook description",
-    "caption": "Facebook-specific caption",
-    "hashtags": ["hashtags"]
+    "caption": "Facebook caption",
+    "hashtags": ["#example", "#example2"],
+    "description": "Facebook description"
   },
   "instagram": {
-    "caption": "Instagram-specific caption",
-    "hashtags": ["hashtags"],
-    "reel_title": "Short reel title"
+    "caption": "Instagram caption",
+    "hashtags": ["#example", "#example2"],
+    "description": "Instagram description"
   }
 }
-
-Make each platform's content different and appropriate to its audience.
-Use Hindi when the video is Hindi; otherwise use the detected language.
 `;
 
     const analysisResponse = await fetch(
@@ -227,14 +221,14 @@ Use Hindi when the video is Hindi; otherwise use the detected language.
           }],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.4,
+            temperature: 0.5,
           },
         }),
       },
     );
 
     if (!analysisResponse.ok) {
-      throw new Error("Gemini analysis failed: " +
+      throw new Error("Gemini content generation failed: " +
         await analysisResponse.text());
     }
 
@@ -242,35 +236,40 @@ Use Hindi when the video is Hindi; otherwise use the detected language.
     const rawText =
       result.candidates?.[0]?.content?.parts?.[0]?.text;
 
-    if (!rawText) throw new Error("Gemini returned an empty response");
+    if (!rawText) {
+      throw new Error("Gemini returned no content");
+    }
 
-    const analysis = JSON.parse(rawText);
+    const content = JSON.parse(rawText);
 
     const { error: saveError } = await admin
       .from("video_projects")
       .update({
         status: "completed",
-        analysis: analysis,
+        analysis: content,
       })
       .eq("id", video.id)
-      .eq("user_id", user.id);
+      .eq("user_id", userData.user.id);
 
     if (saveError) {
-      throw new Error("Could not save analysis: " + saveError.message);
+      throw new Error("Could not save generated content: " +
+        saveError.message);
     }
 
-    return reply({
+    return response({
       success: true,
       videoId: video.id,
-      analysis,
+      content,
     });
 
   } catch (error) {
     console.error("VIRAL ENGINE AI:", error);
 
-    return reply({
+    return response({
       success: false,
-      error: error instanceof Error ? error.message : "Analysis failed",
+      error: error instanceof Error
+        ? error.message
+        : "Something went wrong",
     }, 500);
   }
 });
