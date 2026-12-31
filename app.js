@@ -12,7 +12,6 @@ const sb = window.supabase.createClient(
 );
 
 let selected = null;
-SERVICE = Deno.env.get("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx0Y2V6aGpkaGN5bnNmZnFlcnlsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5ODcyNDI4MiwiZXhwIjoyMTE0MzAwMjgyfQ
 
 const drop = $("#dropzone");
 const input = $("#video");
