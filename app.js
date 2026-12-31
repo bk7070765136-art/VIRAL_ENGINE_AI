@@ -167,21 +167,18 @@ btn.onclick = async () => {
     let session = sessionData.session;
 
     if (!session) {
-      const email = prompt("Enter your email for private sign-in:");
+  say("Connecting your private workspace...");
 
-      if (!email) throw new Error("Sign-in cancelled.");
+  const { data, error } =
+    await sb.auth.signInAnonymously();
 
-      const { error } = await sb.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: location.href
-        }
-      });
+  if (error) throw error;
 
-      if (error) throw error;
+  session = data.session;
 
-      say("Sign-in link sent. Open your email and sign in.");
-      return;
+  if (!session) {
+    throw new Error("Automatic connection failed.");
+  }
     }
 
     say("Uploading video to private storage...");
