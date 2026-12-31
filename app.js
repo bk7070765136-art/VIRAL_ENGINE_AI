@@ -1,8 +1,10 @@
-
 const $ = (s) => document.querySelector(s);
 
-const SUPABASE_URL = "https://ltcezhjdhcynsffqeryli.supabase.co";
-const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL =
+  "https://ltcezhjdhcynsffqeryli.supabase.co";
+
+const SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx0Y2V6aGpkaGN5bnNmZnFlcnlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3MjQyODIsImV4cCI6MjExNDMwMDI4Mn0.OEfT5G10Sk8aQW96MhvXRxv0YELfLYGsDTbCmRC8lu0";
 
 const sb = window.supabase.createClient(
   SUPABASE_URL,
@@ -10,6 +12,7 @@ const sb = window.supabase.createClient(
 );
 
 let selected = null;
+SERVICE = Deno.env.get("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx0Y2V6aGpkaGN5bnNmZnFlcnlsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5ODcyNDI4MiwiZXhwIjoyMTE0MzAwMjgyfQ
 
 const drop = $("#dropzone");
 const input = $("#video");
