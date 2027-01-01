@@ -1,0 +1,35 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VIRAL ENGINE AI - Splitter Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#090d18;color:#edf1fb;font:15px system-ui}
+main{max-width:650px;margin:35px auto;background:#101625;border:1px solid #29324a;border-radius:16px;padding:24px}
+input,button{width:100%;margin:12px 0;padding:13px;border-radius:9px}
+input{background:#0b1220;color:white;border:1px solid #34415b}
+button{background:#7868ff;color:white;border:0;font-weight:bold}
+button:disabled{opacity:.45}
+#status{white-space:pre-wrap;color:#b7c4df}
+a{display:block;color:#a69bff;margin:12px 0}
+.warning{background:#241d12;padding:12px;border-radius:9px;color:#f0d6a4}
+</style>
+</head>
+<body>
+<main>
+<h1>VIRAL ENGINE AI</h1>
+<h2>Automatic Video Splitter</h2>
+<p>Choose a short video to test automatic splitting.</p>
+<p class="warning">First test with a video under 100 MB. Large videos may freeze your mobile browser.</p>
+<input id="video" type="file" accept="video/*">
+<button id="split" disabled>Split Video into 2 Parts</button>
+<div id="status">Choose a video to begin.</div>
+<div id="outputs"></div>
+</main>
+
+<script type="module" src="./splitter-test.js"></script>
+</body>
+</html>
