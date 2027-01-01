@@ -12,12 +12,11 @@ let selectedFile = null;
 input.addEventListener("change", () => {
   selectedFile = input.files?.[0] || null;
   outputs.replaceChildren();
-
   button.disabled = !selectedFile;
 
   status.textContent = selectedFile
     ? `Selected: ${selectedFile.name} (${(selectedFile.size / 1048576).toFixed(1)} MB)`
-    : "Choose a video to begin.";
+    : "Choose a video.";
 });
 
 button.addEventListener("click", async () => {
@@ -29,59 +28,47 @@ button.addEventListener("click", async () => {
   let ffmpeg;
 
   try {
-    status.textContent = "Loading video processing engine...";
+    // Read the selected file BEFORE loading FFmpeg.
+    status.textContent = "Reading selected video...";
+    const file = selectedFile;
+    const videoBytes = new Uint8Array(await file.arrayBuffer());
+    const duration = await readDuration(file);
 
+    if (!Number.isFinite(duration) || duration <= 1) {
+      throw new Error("Could not detect video duration.");
+    }
+
+    status.textContent = "Loading FFmpeg...";
     ffmpeg = new FFmpeg();
 
     ffmpeg.on("progress", ({ progress }) => {
       status.textContent =
-        `Processing video: ${Math.round(progress * 100)}%`;
+        `Processing: ${Math.round(progress * 100)}%`;
     });
- 
-const baseURL =
-  "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
 
-await ffmpeg.load({
-  classWorkerURL: new URL(
-    "./Worker.js",
-    import.meta.url
-  ).href,
+    const baseURL =
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
 
-  coreURL: await toBlobURL(
-    `${baseURL}/ffmpeg-core.js`,
-    "text/javascript"
-  ),
+    await ffmpeg.load({
+      classWorkerURL: new URL("./Worker.js", import.meta.url).href,
+      coreURL: await toBlobURL(
+        `${baseURL}/ffmpeg-core.js`,
+        "text/javascript"
+      ),
+      wasmURL: await toBlobURL(
+        `${baseURL}/ffmpeg-core.wasm`,
+        "application/wasm"
+      )
+    });
 
-  wasmURL: await toBlobURL(
-    `${baseURL}/ffmpeg-core.wasm`,
-    "application/wasm"
-  )
-});
+    const source = "input.mp4";
 
-    status.textContent = "Reading video information...";
-
-    const duration = await readDuration(selectedFile);
-
-    if (!Number.isFinite(duration) || duration <= 1) {
-      throw new Error("Video duration could not be detected.");
-    }
-
-    const extension =
-      selectedFile.name.split(".").pop().replace(/[^a-z0-9]/gi, "") || "mp4";
-
-    const source = `input.${extension.toLowerCase()}`;
-
-    status.textContent = "Loading video into local processor...";
-
-    await ffmpeg.writeFile(
-      source,
-      new Uint8Array(await selectedFile.arrayBuffer())
-    );
+    status.textContent = "Preparing video...";
+    await ffmpeg.writeFile(source, videoBytes);
 
     const half = duration / 2;
 
     status.textContent = "Creating Part 1...";
-
     await ffmpeg.exec([
       "-i", source,
       "-t", String(half),
@@ -95,7 +82,6 @@ await ffmpeg.load({
     ]);
 
     status.textContent = "Creating Part 2...";
-
     await ffmpeg.exec([
       "-ss", String(half),
       "-i", source,
@@ -107,8 +93,6 @@ await ffmpeg.load({
       "-movflags", "+faststart",
       "part-2.mp4"
     ]);
-
-    status.textContent = "Preparing split video files...";
 
     for (const name of ["part-1.mp4", "part-2.mp4"]) {
       const data = await ffmpeg.readFile(name);
@@ -124,8 +108,7 @@ await ffmpeg.load({
       outputs.appendChild(link);
     }
 
-    status.textContent =
-      "Success! Video split into two playable MP4 files. Check both files.";
+    status.textContent = "Success! Both video parts are ready.";
 
   } catch (error) {
     status.textContent =
@@ -133,10 +116,7 @@ await ffmpeg.load({
 
   } finally {
     button.disabled = !selectedFile;
-
-    if (ffmpeg) {
-      ffmpeg.terminate();
-    }
+    if (ffmpeg) ffmpeg.terminate();
   }
 });
 
@@ -148,14 +128,13 @@ function readDuration(file) {
     video.preload = "metadata";
 
     video.onloadedmetadata = () => {
-      const duration = video.duration;
       URL.revokeObjectURL(url);
-      resolve(duration);
+      resolve(video.duration);
     };
 
     video.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Browser cannot read this video."));
+      reject(new Error("Cannot read video metadata."));
     };
 
     video.src = url;
