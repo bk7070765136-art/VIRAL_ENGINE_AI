@@ -37,25 +37,26 @@ button.addEventListener("click", async () => {
       status.textContent =
         `Processing video: ${Math.round(progress * 100)}%`;
     });
-
-     const baseURL =
-      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
+ 
+const baseURL =
+  "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
 
 await ffmpeg.load({
-  classWorkerURL: await toBlobURL(
-    "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js",
-    "text/javascript"
-  ),
+  classWorkerURL: new URL(
+    "./Worker.js",
+    import.meta.url
+  ).href,
+
   coreURL: await toBlobURL(
     `${baseURL}/ffmpeg-core.js`,
     "text/javascript"
   ),
+
   wasmURL: await toBlobURL(
     `${baseURL}/ffmpeg-core.wasm`,
     "application/wasm"
   )
 });
-
 
     status.textContent = "Reading video information...";
 
